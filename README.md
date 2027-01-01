@@ -1,8 +1,8 @@
 # hcl-redis
 
-A Redis dialect written in HCL.
+A Redis dialect written in HCL, implemented in Vlang.
 
-Instead of writing Redis commands (`SET`, `HSET`, `HGET`), you write
+Instead of writing raw Redis commands (`SET`, `HSET`, `HGET`), you write
 HCL blocks with clear verbs (`create`, `assign`, `add`, `get`, `delete`).
 hcl-redis translates your HCL into Redis commands and executes them.
 
@@ -44,159 +44,233 @@ get {
 delete {
   name = "persona"
 }
-________________________
+```
+===================================
+
+Requirements
+Runtime (to run the binary)
+
+    Vlang 0.5.3+ (tested on V 0.5.3 52b16f3).
+
+    A running Redis server.
+
+    A C compiler (gcc or clang) only if you rebuild the binary from source.
+
+    Rust is NOT required. The project ships with libhcl_bridge.so
+    already compiled. The Rust source is included only for transparency and
+    for anyone who wants to audit or modify the HCL parser.
+
+==================================
+
+Build (only if you rebuild from source)
+
+    Vlang 0.5.3+.
+
+    A C compiler (gcc or clang).
+
+    xiusin.vredis installed via v install xiusin.vredis.
+
+    Rust + Cargo are optional. You only need them if you want to
+    regenerate libhcl_bridge.so from the source in hcl_bridge/.
+    The prebuilt .so is already included in the repository.
+
+=================================
+
+How it works
+
+HCL parsing is delegated to a small Rust library built on top of
+hcl-rs. That library is compiled once
+into a C-compatible shared object (libhcl_bridge.so) and linked into the
+V binary. At runtime, V calls into the .so, receives a JSON
+representation of the HCL document, and maps it to the internal Document
+struct.
+
+HCL text ──► libhcl_bridge.so (Rust/hcl-rs) ──► JSON ──► V (parser.v)
+                                                          │
+                                                          ▼
+                                                     types.Document
+                                                          │
+                                                          ▼
+                                                  translator.v
+                                                          │
+                                                          ▼
+                                                   client.v ──► Redis
+
+The .so is about 550 KB. The Rust source lives in hcl_bridge/ for
+reference. You do not need to install Rust to build or run the project
+unless you want to recompile that .so yourself.
+
+==============================
 
 Installation
+Option A — Use the prebuilt binary (recommended)
 
-Requires Go 1.21+ and a running Redis server.
+    Clone the repository:
+    git clone https://github.com/youruser/hcl-redis.git
+    cd hcl-redis
+  
+  — Install the V dependency:
+    v install xiusin.vredis
+  — Build the V binary. The prebuilt libhcl_bridge.so is already inside hcls_v/, so nothing else is needed:
+    v -cc gcc -o hcl-redis .
+  — (Optional) Make the shared library available system-wide so the binary can find it from anywhere:
+    sudo cp hcls_v/libhcl_bridge.so /usr/local/lib/
+    sudo ldconfig
 
-git clone https://github.com/youruser/hcl-redis.git
-cd hcl-redis
-go build -o hcl-redis .
+Option B — Rebuild the Rust bridge (optional)
 
-_______________________
+If you want to audit, modify, or rebuild the HCL parser:
+
+    cd hcl_bridge
+    cargo build --release
+    cp target/release/libhcl_bridge.so ../hcls_v/libhcl_bridge.so
+    cd ..
+
+This requires Rust and Cargo. Everything else stays the same. After this
+step you can remove Rust again; the project only needs the .so.
+
+============================
 
 Usage
 
 File mode
 
-./hcl-redis apply comandos.hcl 127.0.0.1:6379
+    ./hcl-redis apply comandos.hcl 127.0.0.1:6379
 
 Executes all blocks in the file against Redis.
 
-______________________
-
 REPL mode
 
-./hcl-redis repl 127.0.0.1:6379
+    ./hcl-redis repl 127.0.0.1:6379
 
 Opens an interactive interpreter. Write HCL and it runs immediately.
 
-hcl-redis REPL
-> create "nombre" {
-  type  = "string"
-  value = "Ana"
-}
-OK
-> get {
-  name = "nombre"
-}
-"Ana"
-> .exit
+    hcl-redis REPL
+    > create "nombre" {
+      type  = "string"
+      value = "Ana"
+    }
+    OK
+    > get {
+      name = "nombre"
+    }
+    "Ana"
+    > .exit
 
-______________________
+=============================
 
 Syntax
 
-- create
+— create
 
 Creates a new key. The type determines the required fields.
-
-Type  | Required fields
--------------------------
-string| value
-hash  | fields
-list  | values
-set   | values
+_________________________
+Types  |  Required fields|
+_________________________|
+string |  value          |  
+hash   |  fields         |
+list   |  values         |
+set    |  values         |
+_________________________|
 
 Example:
 
-create "nombre" {
-  type  = "string"
-  value = "Ana"
-}
+    create "nombre" {
+      type  = "string"
+      value = "Ana"
+    }
 
-create "persona" {
-  type = "hash"
-  fields = {
-    nombre = "Ana"
-    edad   = "30"
-  }
-}
+    create "persona" {
+      type = "hash"
+      fields = {
+        nombre = "Ana"
+        edad   = "30"
+      }
+    }
 
-create "tareas" {
-  type   = "list"
-  values = ["buy bread", "study Go"]
-}
+    create "tareas" {
+      type   = "list"
+      values = ["buy bread", "study V"]
+    }
 
-create "colores" {
-  type   = "set"
-  values = ["red", "green", "blue"]
-}
+    create "colores" {
+      type   = "set"
+      values = ["red", "green", "blue"]
+    }
 
-=======================
-
-- assign
+— assign
 
 Modifies fields of an existing hash.
 
-assign "persona" {
-  fields = {
-    edad = "31"
-  }
-}
+    assign "persona" {
+      fields = {
+        edad = "31"
+      }
+    }
 
-- add
+— add
 
 Appends values to an existing list or set.
 
-add "tareas" {
-  values = ["call the doctor"]
-}
+    add "tareas" {
+      values = ["call the doctor"]
+    }
 
-======================
-
-- get
+— get
 
 Reads a value. With field, reads a field from a hash.
 
-get {
-  name = "nombre"
-}
+    get {
+      name = "nombre"
+    }
 
-get {
-  name  = "persona"
-  field = "edad"
-}
+    get {
+      name  = "persona"
+      field = "edad"
+    }
 
-=====================
-
-- delete
+— delete
 
 Removes a whole key, or a field from a hash.
 
-delete {
-  name = "nombre"
-}
+    delete {
+      name = "nombre"
+    }
 
-delete {
-  name  = "persona"
-  field = "edad"
-}
+    delete {
+      name  = "persona"
+      field = "edad"
+    }
 
-____________________________
+==============================
 
 Translation to Redis
+____________________________________
+hcl-redis                   | Redis|
+___________________________________|
+create with type = "string" |  SET
+create with type = "hash"   |  HSET
+create with type = "list"   |  RPUSH
+create with type = "set"    |  SADD
+assign with fields          |  HSET
+add    with values          |  RPUSH
+get    with name            |  GET
+get    with name and field  |  HGET
+delete with name            |  DEL
+delete with name and field  |  HDEL
 
-hcl-redis                  |  Redis
--------------------------------------
-create with type = "string"|  SET
-create with type = "hash"  |  HSET
-create with type = "list"  |  RPUSH
-create with type = "set"   |  SADD
-assign with fields         |  HSET
-add with values            |  RPUSH
-get with name              |  GET
-get with name and field    |  HGET
-delete with name           |  DEL
-delete with name and field |  HDEL
-
-_________________________________
+===============================
 
 Project structure
 
 hcl-redis/
-├── main.go               # Entry point (CLI)
+├── main.v                # Entry point (CLI)
+├── hcl_bridge/           # Rust source for the HCL parser (optional)
+│   ├── Cargo.toml
+│   └── src/lib.rs
+├── hcls_v/               # V module wrapping the Rust bridge
+│   ├── hcls_v.v
+│   └── libhcl_bridge.so  # Prebuilt shared library (≈550 KB)
 ├── types/                # Structs for HCL blocks
 ├── parser/               # HCL → Document
 ├── translator/           # Document → Redis commands
@@ -205,13 +279,9 @@ hcl-redis/
 └── examples/
     └── comandos.hcl
 
-_______________________________
+The hcl_bridge/ directory contains the Rust source so you can audit or rebuild the parser. It is not required to build or run the project, since the compiled libhcl_bridge.so is already included in hcls_v/.
 
-Tests
-
-go test ./...
-
-_______________________________
+=============================
 
 Status
 

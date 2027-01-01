@@ -1,0 +1,13 @@
+# Vlang
+hcl-redis
+*.o
+*.out
+
+# Rust
+hcl_bridge/target/
+hcl_bridge/Cargo.lock
+
+# OS / editor
+.DS_Store
+*.swp
+*~

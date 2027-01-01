@@ -5,7 +5,7 @@ import types
 import x.json2
 import os
 
-fn parse_string(content string) !types.Document {
+pub fn parse_string(content string) !types.Document {
     // 1. Parsear el HCL a JSON con el puente de Rust
     root := hcls_v.decode_hcl_to_json(content) or {
     	return error("Error: decode_hcl_to_json | ${err}")

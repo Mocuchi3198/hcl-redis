@@ -4,6 +4,7 @@ import os
 import parser
 import translator
 import client
+import repl
 
 fn main() {
     println('Hola hcl-redis')
@@ -48,7 +49,8 @@ fn main() {
         }
         'repl' {
             // TODO: aquí irá el REPL cuando lo tengas
-            println('I oew you the REPL')
+            //println('I oew you the REPL')
+            repl.run(mut cli)
         }
         else {
             println('Comando desconocido: ${command}')

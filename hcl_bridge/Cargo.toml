@@ -1,0 +1,18 @@
+[package]
+name = "hcl_bridge"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hcl-rs = "0.20.2" # (usa la última versión estable, puedes buscarla en crates.io)
+serde_json = "1.0"
+
+[profile.release]
+opt-level = "z"     # Optimizar para tamaño (en lugar de velocidad "3")
+lto = true          # Link Time Optimization (elimina código muerto)
+codegen-units = 1   # Reduce el tamaño a costa de tiempo de compilación
+panic = "abort"     # Elimina el código de manejo de pánicos (no necesario para FFI)
+strip = true        # Elimina los símbolos de depuración (esto quita MUCHO peso)
